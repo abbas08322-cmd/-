@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>مسجّل ومحرك الماوس + لوحة المفاتيح (تكرار لا نهائي + مفاتيح تشغيل)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { --panel-bg:#ffffffcc; --accent:#1e88e5; --danger:#e53935; --ok:#2e7d32; }
+    html,body{height:100%;margin:0;font-family:system-ui, Arial, sans-serif;background:#f6f8fb}
+    .panel{
+      position:fixed; top:16px; left:16px; z-index:99999;
+      background:var(--panel-bg); backdrop-filter: blur(6px);
+      border:1px solid #e0e0e0; border-radius:14px; padding:10px 12px;
+      display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+      box-shadow:0 6px 24px rgba(0,0,0,.08)
+    }
+    .panel h3{margin:0 8px 0 0; font-size:15px}
+    .btn{
+      appearance:none; border:1px solid #d7d7d7; background:#fff; color:#333;
+      padding:8px 10px; border-radius:10px; cursor:pointer; font-size:13px
+    }
+    .btn:hover{border-color:#bdbdbd}
+    .btn.primary{background:var(--accent); color:#fff; border-color:transparent}
+    .btn.ok{background:var(--ok); color:#fff; border-color:transparent}
+    .btn.danger{background:var(--danger); color:#fff; border-color:transparent}
+    .sep{width:1px; height:28px; background:#e5e7eb; margin:0 4px}
+    .fake-cursor{
+      position:fixed; width:16px; height:16px; border:2px solid #111; border-radius:50%;
+      transform:translate(-50%,-50%); pointer-events:none; z-index:99998; background:rgba(0,0,0,.06)
+    }
+    .ripple{
+      position:fixed; width:10px; height:10px; border:2px solid rgba(30,136,229,.9);
+      border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; z-index:99997;
+      animation:ripple .5s ease-out forwards;
+    }
+    @keyframes ripple{ from{opacity:1;width:10px;height:10px} to{opacity:0;width:44px;height:44px} }
+    .hint{
+      position:fixed; right:16px; bottom:16px; background:#fff; border:1px solid #eee;
+      padding:8px 10px; border-radius:10px; font-size:12px; color:#333; box-shadow:0 6px 24px rgba(0,0,0,.06)
+    }
+    .demo{
+      margin:120px auto; max-width:920px; background:#fff; border:1px solid #eee; border-radius:14px; padding:24px;
+      box-shadow:0 10px 30px rgba(0,0,0,.05)
+    }
+    .grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:12px}
+    .card{background:#f7fbff; border:1px solid #e3f2fd; padding:18px; border-radius:12px}
+    .card button{padding:10px 12px; border-radius:8px; border:1px solid #cfd8dc; background:#fff; cursor:pointer}
+    .card button:hover{background:#e3f2fd}
+    .note{font-size:12px; color:#555}
+    label{font-size:13px}
+    input[type="checkbox"]{vertical-align:middle}
+    .keybox{min-width:92px; text-align:center; font-family:monospace}
+  </style>
+</head>
+<body>
+
+  <!-- لوحة التحكم -->
+  <div class="panel" id="panel" data-no-replay>
+    <h3 data-no-replay>🎯 محرك الماوس ولوحة المفاتيح</h3>
+
+    <!-- تسجيل -->
+    <button class="btn primary" id="startRec" data-no-replay>بدء التسجيل</button>
+    <button class="btn" id="stopRec" data-no-replay disabled>إيقاف</button>
+
+    <div class="sep" data-no-replay></div>
+
+    <!-- تشغيل -->
+    <button class="btn ok" id="play" data-no-replay disabled>تشغيل مرة</button>
+    <label data-no-replay style="display:flex;align-items:center;gap:6px">
+      سرعة:
+      <select id="speed" class="btn" data-no-replay>
+        <option value="0.5">0.5x</option><option value="0.75">0.75x</option>
+        <option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option>
+      </select>
+    </label>
+
+    <label class="btn" style="display:flex;gap:6px;align-items:center" data-no-replay>
+      <input type="checkbox" id="hidePanelDuringPlay" checked data-no-replay> إخفاء اللوحة أثناء التشغيل
+    </label>
+    <label class="btn" style="display:flex;gap:6px;align-items:center" data-no-replay>
+      <input type="checkbox" id="lockScroll" checked data-no-replay> تثبيت التمرير أثناء التشغيل
+    </label>
+
+    <div class="sep" data-no-replay></div>
+
+    <!-- تكرار بعدد مرات -->
+    <label class="btn" style="display:flex;gap:6px;align-items:center" data-no-replay>
+      تكرار: <input id="repeatCount" type="number" min="2" value="3" style="width:60px" class="btn" data-no-replay>
+    </label>
+    <button class="btn" id="playRepeat" data-no-replay disabled>تشغيل متكرر</button>
+
+    <!-- تكرار لا نهائي -->
+    <button class="btn" id="playLoop" data-no-replay disabled>تشغيل حلقي ♾️</button>
+    <button class="btn danger" id="stopPlay" data-no-replay disabled>إيقاف التشغيل</button>
+
+    <div class="sep" data-no-replay></div>
+
+    <!-- إدارة السجل -->
+    <button class="btn" id="clear" data-no-replay>مسح</button>
+    <button class="btn" id="save" data-no-replay>حفظ JSON</button>
+    <label class="btn" data-no-replay>تحميل JSON
+      <input id="load" type="file" accept="application/json" style="display:none" data-no-replay />
+    </label>
+
+    <div class="sep" data-no-replay></div>
+
+    <!-- مفاتيح التشغيل -->
+    <label class="btn" style="display:flex;gap:6px;align-items:center" data-no-replay>
+      مفتاح بدء/إيقاف التسجيل:
+      <input id="keyRec" class="btn keybox" type="text" value="F8" readonly data-no-replay>
+      <button class="btn" id="setKeyRec" data-no-replay>تعيين</button>
+    </label>
+
+    <label class="btn" style="display:flex;gap:6px;align-items:center" data-no-replay>
+      مفتاح تشغيل/إيقاف التشغيل:
+      <input id="keyPlay" class="btn keybox" type="text" value="F9" readonly data-no-replay>
+      <button class="btn" id="setKeyPlay" data-no-replay>تعيين</button>
+    </label>
+
+    <label class="btn" style="display:flex;gap:6px;align-items:center" data-no-replay>
+      تفعيل الاختصارات:
+      <input type="checkbox" id="hotkeysEnabled" checked data-no-replay>
+    </label>
+  </div>
+
+  <!-- المؤشر المزيف -->
+  <div class="fake-cursor" id="fakeCursor"></div>
+
+  <!-- عناصر تجريبية -->
+  <div class="demo">
+    <h2>منطقة تجريب</h2>
+    <p class="note">سجّل الحركة والكتابة ثم شغّلها. يدعم الكتابة في الحقول، النقرات، التحريك، والدبل كليك. (الاختصارات الافتراضية: F8 تسجيل، F9 تشغيل/إيقاف)</p>
+    <div class="grid">
+      <div class="card">
+        <h3>زر تنبيهات</h3>
+        <button onclick="alert('👌 تم النقر على زر التنبيه')">تنبيه</button>
+      </div>
+      <div class="card">
+        <h3>زر تبديل لون</h3>
+        <button onclick="this.closest('.card').style.background = '#fff3e0'">لوّن البطاقة</button>
+      </div>
+      <div class="card">
+        <h3>حقل إدخال</h3>
+        <input id="demoInput" placeholder="اكتب هنا أثناء التسجيل" style="padding:10px;border-radius:8px;border:1px solid #ccc;width:100%">
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">تشغيل حلقي ♾️ يعيد الحركة بلا توقف حتى تضغط “إيقاف التشغيل” أو تستخدم مفتاح الإيقاف.</div>
+
+  <script>
+    // عناصر الواجهة
+    const panel = document.getElementById('panel');
+    const startBtn = document.getElementById('startRec');
+    const stopBtn  = document.getElementById('stopRec');
+    const playBtn  = document.getElementById('play');
+    const playRepeatBtn = document.getElementById('playRepeat');
+    const playLoopBtn = document.getElementById('playLoop');
+    const stopPlayBtn = document.getElementById('stopPlay');
+    const clearBtn = document.getElementById('clear');
+    const saveBtn  = document.getElementById('save');
+    const loadInp  = document.getElementById('load');
+    const speedSel = document.getElementById('speed');
+    const hidePanelDuringPlay = document.getElementById('hidePanelDuringPlay');
+    const lockScrollChk = document.getElementById('lockScroll');
+    const repeatCountInp = document.getElementById('repeatCount');
+    const fake = document.getElementById('fakeCursor');
+
+    // اختصارات
+    const keyRecInput = document.getElementById('keyRec');
+    const keyPlayInput = document.getElementById('keyPlay');
+    const setKeyRecBtn = document.getElementById('setKeyRec');
+    const setKeyPlayBtn = document.getElementById('setKeyPlay');
+    const hotkeysEnabledChk = document.getElementById('hotkeysEnabled');
+
+    let recording = false;
+    let playing   = false;
+    let loopMode  = false;
+    let log = [];   // {type, x, y, t, button?, deltaY?, scrollX?, scrollY?, key?, code?, altKey?, ctrlKey?, shiftKey?, metaKey?, targetSelector?}
+    let t0 = 0;
+    let timers = [];
+    const NO_REPLAY_ATTR = 'data-no-replay';
+
+    // مفاتيح (افتراضيًا F8/F9)
+    let hotkeyRec  = {code:'F8',  display:'F8'};
+    let hotkeyPlay = {code:'F9',  display:'F9'};
+
+    // ======= أدوات =======
+    const now = () => performance.now();
+    function moveFake(x, y){ fake.style.left = (x||0) + 'px'; fake.style.top = (y||0) + 'px'; }
+    function ripple(x, y){
+      const r = document.createElement('div');
+      r.className = 'ripple';
+      r.style.left = (x||0) + 'px'; r.style.top = (y||0) + 'px';
+      document.body.appendChild(r);
+      setTimeout(()=> r.remove(), 600);
+    }
+    function isEditable(el){ return el && (el.tagName==='INPUT' || el.tagName==='TEXTAREA' || el.isContentEditable); }
+    function getSelector(el){
+      if(!el || !(el instanceof Element)) return null;
+      if(el.id) return `#${CSS.escape(el.id)}`;
+      let path = [];
+      while(el && el.nodeType === 1 && path.length < 5){
+        let name = el.nodeName.toLowerCase();
+        if(el.classList.length){
+          name += '.' + [...el.classList].slice(0,2).map(c=>CSS.escape(c)).join('.');
+        }
+        const parent = el.parentNode;
+        if(parent){
+          const index = [...parent.children].indexOf(el)+1;
+          name += `:nth-child(${index})`;
+        }
+        path.unshift(name);
+        el = parent;
+      }
+      return path.length ? path.join(' > ') : null;
+    }
+    function findBySelector(sel){ if(!sel) return null; try{ return document.querySelector(sel); }catch{ return null; } }
+    function setUI(){
+      startBtn.disabled = recording;
+      stopBtn.disabled  = !recording;
+
+      const hasLog = log.length > 0;
+      playBtn.disabled       = recording || !hasLog || playing;
+      playRepeatBtn.disabled = recording || !hasLog || playing;
+      playLoopBtn.disabled   = recording || !hasLog || playing;
+      stopPlayBtn.disabled   = !playing;
+
+      clearBtn.disabled = recording || playing;
+      saveBtn.disabled  = !hasLog || recording || playing;
+    }
+
+    // ======= التسجيل (ماوس + لوحة مفاتيح) =======
+    function addMouseEvent(e){
+      if(!recording) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      if(path.some(n => n instanceof Element && n.hasAttribute && n.hasAttribute(NO_REPLAY_ATTR))) return;
+
+      log.push({
+        type: e.type,
+        x: e.clientX, y: e.clientY,
+        t: now() - t0,
+        button: e.button ?? 0,
+        deltaY: e.deltaY ?? 0,
+        scrollX: window.scrollX, scrollY: window.scrollY
+      });
+      if(e.type === 'click' || e.type === 'dblclick'){ ripple(e.clientX, e.clientY); }
+    }
+    function addKeyEvent(e){
+      if(!recording) return;
+      const target = document.activeElement;
+      const targetSelector = getSelector(target);
+      log.push({
+        type: e.type, t: now() - t0,
+        key: e.key, code: e.code,
+        altKey: e.altKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, metaKey: e.metaKey,
+        targetSelector,
+        x: (target && target.getBoundingClientRect ? target.getBoundingClientRect().left + 8 : 20),
+        y: (target && target.getBoundingClientRect ? target.getBoundingClientRect().top + 8 : 20),
+        scrollX: window.scrollX, scrollY: window.scrollY
+      });
+    }
+    function bindRecorders(){
+      document.addEventListener('mousemove', addMouseEvent);
+      document.addEventListener('mousedown', addMouseEvent);
+      document.addEventListener('mouseup',   addMouseEvent);
+      document.addEventListener('click',     addMouseEvent);
+      document.addEventListener('dblclick',  addMouseEvent);
+      document.addEventListener('wheel',     addMouseEvent, {passive:true});
+      document.addEventListener('keydown',   addKeyEvent, true);
+      document.addEventListener('keyup',     addKeyEvent, true);
+    }
+    function unbindRecorders(){
+      document.removeEventListener('mousemove', addMouseEvent);
+      document.removeEventListener('mousedown', addMouseEvent);
+      document.removeEventListener('mouseup',   addMouseEvent);
+      document.removeEventListener('click',     addMouseEvent);
+      document.removeEventListener('dblclick',  addMouseEvent);
+      document.removeEventListener('wheel',     addMouseEvent);
+      document.removeEventListener('keydown',   addKeyEvent, true);
+      document.removeEventListener('keyup',     addKeyEvent, true);
+    }
+
+    // ======= تشغيل =======
+    function schedule(fn, delay){ const id = setTimeout(fn, delay); timers.push(id); }
+    function clearAllTimers(){ timers.forEach(clearTimeout); timers = []; }
+
+    function focusForKeyboard(ev){
+      const el = findBySelector(ev.targetSelector);
+      if(el && el.focus){ el.focus({preventScroll:true}); }
+      return el;
+    }
+    function applyTyping(el, ev){
+      if(!isEditable(el)) return;
+      if(ev.type === 'keydown'){
+        const k = ev.key;
+        if(k.length === 1){
+          if(el.isContentEditable){
+            document.execCommand('insertText', false, k);
+          } else {
+            const start = el.selectionStart ?? el.value.length;
+            const end   = el.selectionEnd ?? el.value.length;
+            const v = el.value ?? '';
+            el.value = v.slice(0,start) + k + v.slice(end);
+            el.setSelectionRange(start+1, start+1);
+            el.dispatchEvent(new Event('input', {bubbles:true}));
+            el.dispatchEvent(new Event('change', {bubbles:true}));
+          }
+        } else if(k === 'Backspace'){
+          if(el.isContentEditable){
+            document.execCommand('delete');
+          } else {
+            const start = el.selectionStart ?? el.value.length;
+            const end   = el.selectionEnd ?? el.value.length;
+            if(start === end && start > 0){
+              const v = el.value ?? '';
+              el.value = v.slice(0,start-1) + v.slice(end);
+              el.setSelectionRange(start-1, start-1);
+              el.dispatchEvent(new Event('input', {bubbles:true}));
+              el.dispatchEvent(new Event('change', {bubbles:true}));
+            }
+          }
+        } else if(k === 'Enter'){
+          if(el.tagName === 'TEXTAREA' || el.isContentEditable){
+            if(el.isContentEditable){ document.execCommand('insertLineBreak'); }
+            else{
+              const start = el.selectionStart ?? el.value.length;
+              const end   = el.selectionEnd ?? el.value.length;
+              const v = el.value ?? '';
+              el.value = v.slice(0,start) + '\n' + v.slice(end);
+              el.setSelectionRange(start+1, start+1);
+              el.dispatchEvent(new Event('input', {bubbles:true}));
+              el.dispatchEvent(new Event('change', {bubbles:true}));
+            }
+          } else {
+            el.form && el.form.dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+          }
+        }
+      }
+    }
+    function dispatchAt(ev){
+      if(lockScrollChk.checked){ window.scrollTo({left: ev.scrollX||0, top: ev.scrollY||0, behavior:'instant'}); }
+      moveFake(ev.x, ev.y);
+      if(hidePanelDuringPlay.checked){ panel.style.pointerEvents = 'none'; panel.style.opacity = '0'; }
+
+      if(['mousemove','mousedown','mouseup','click','dblclick','wheel'].includes(ev.type)){
+        const el = document.elementFromPoint(ev.x || 0, ev.y || 0);
+        if(!el || (el.hasAttribute && el.hasAttribute(NO_REPLAY_ATTR))) return;
+        const common = {bubbles:true, cancelable:true, view:window, clientX:ev.x||0, clientY:ev.y||0};
+        switch(ev.type){
+          case 'mousemove': el.dispatchEvent(new MouseEvent('mousemove', common)); break;
+          case 'mousedown': el.dispatchEvent(new MouseEvent('mousedown', {...common, button:ev.button||0})); break;
+          case 'mouseup':   el.dispatchEvent(new MouseEvent('mouseup',   {...common, button:ev.button||0})); break;
+          case 'click':     ripple(ev.x, ev.y); el.dispatchEvent(new MouseEvent('click', {...common, button:ev.button||0})); break;
+          case 'dblclick':  ripple(ev.x, ev.y); el.dispatchEvent(new MouseEvent('dblclick', {...common, button:ev.button||0, detail:2})); break;
+          case 'wheel':     el.dispatchEvent(new WheelEvent('wheel', {bubbles:true, cancelable:true, deltaY:ev.deltaY, clientX:ev.x||0, clientY:ev.y||0})); break;
+        }
+        return;
+      }
+      if(ev.type === 'keydown' || ev.type === 'keyup'){
+        const el = focusForKeyboard(ev) || document.activeElement;
+        const keyEvt = new KeyboardEvent(ev.type, {
+          bubbles:true, cancelable:true, key:ev.key, code:ev.code,
+          altKey:!!ev.altKey, ctrlKey:!!ev.ctrlKey, shiftKey:!!ev.shiftKey, metaKey:!!ev.metaKey
+        });
+        el && el.dispatchEvent(keyEvt);
+        if(ev.type === 'keydown'){ applyTyping(el, ev); }
+      }
+    }
+
+    function playOnce(speed){
+      const baseDelay = (t) => Math.max(0, t / speed);
+      moveFake((log[0]?.x)||0, (log[0]?.y)||0);
+      log.forEach(ev=> schedule(()=> dispatchAt(ev), baseDelay(ev.t)));
+      const total = baseDelay(log[log.length-1].t) + 50;
+      return total;
+    }
+
+    async function playWithRepeat(times){
+      if(recording || log.length === 0) return;
+      playing = true; setUI();
+      // إخفاء اللوحة/قفل تمرير
+      if(hidePanelDuringPlay.checked){
+        panel.style.transition = 'opacity .2s ease';
+        panel.style.opacity = '0';
+        panel.style.pointerEvents = 'none';
+      }
+      let origOverflow = '';
+      if(lockScrollChk.checked){
+        origOverflow = document.documentElement.style.overflow;
+        document.documentElement.style.overflow = 'hidden';
+      }
+      const speed = parseFloat(speedSel.value) || 1;
+
+      const runCycle = () => new Promise(res=>{
+        const dur = playOnce(speed);
+        schedule(res, dur);
+      });
+
+      if(times === Infinity){
+        loopMode = true;
+        while(loopMode){
+          await runCycle();
+        }
+      } else {
+        for(let i=0;i<times;i++){
+          await runCycle();
+        }
+      }
+
+      // إنهاء
+      playing = false; setUI();
+      if(hidePanelDuringPlay.checked){
+        panel.style.opacity = '1'; panel.style.pointerEvents = 'auto';
+      }
+      if(lockScrollChk.checked){
+        document.documentElement.style.overflow = origOverflow || '';
+      }
+    }
+
+    function stopPlayback(){
+      loopMode = false;
+      clearAllTimers();
+      playing = false;
+      panel.style.opacity = '1';
+      panel.style.pointerEvents = 'auto';
+      document.documentElement.style.overflow = '';
+      setUI();
+    }
+
+    // ======= أزرار التحكم =======
+    startBtn.addEventListener('click', ()=>{ if(playing) return; log=[]; recording=true; t0=now(); bindRecorders(); setUI(); });
+    stopBtn.addEventListener('click', ()=>{ recording=false; unbindRecorders(); setUI(); });
+
+    playBtn.addEventListener('click', ()=> playWithRepeat(1));
+    playRepeatBtn.addEventListener('click', ()=>{
+      const n = Math.max(2, parseInt(repeatCountInp.value||'2',10));
+      playWithRepeat(n);
+    });
+    playLoopBtn.addEventListener('click', ()=> playWithRepeat(Infinity));
+    stopPlayBtn.addEventListener('click', stopPlayback);
+
+    clearBtn.addEventListener('click', ()=>{ if(playing||recording) return; clearAllTimers(); log=[]; setUI(); });
+    saveBtn.addEventListener('click', ()=>{
+      const data = {version:3, createdAt:new Date().toISOString(), events:log};
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'mouse-keyboard-recording.json';
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+    loadInp.addEventListener('change', async (e)=>{
+      const file = e.target.files?.[0]; if(!file) return;
+      try{
+        const txt = await file.text(); const obj = JSON.parse(txt);
+        if(!obj.events || !Array.isArray(obj.events)) throw new Error('ملف غير صالح');
+        log = obj.events; setUI(); alert('✅ تم تحميل التسجيل. عدد الأحداث: '+log.length);
+      }catch(err){ alert('❌ خطأ في قراءة الملف: '+err.message); }
+      finally{ loadInp.value=''; }
+    });
+
+    window.addEventListener('beforeunload', ()=>{ recording=false; playing=false; loopMode=false; unbindRecorders(); clearAllTimers(); });
+
+    // ======= تعيين مفاتيح التشغيل =======
+    function captureNextKey(forWhich){
+      const msg = 'اضغط المفتاح المطلوب الآن...';
+      const prevTitle = document.title; document.title = msg;
+
+      function handler(e){
+        e.preventDefault();
+        e.stopPropagation();
+        const display = (e.ctrlKey?'Ctrl+':'') + (e.altKey?'Alt+':'') + (e.shiftKey?'Shift+':'') + (e.metaKey?'Meta+':'') + (e.key.length===1 ? e.key.toUpperCase() : e.key);
+        const binding = {code:e.code, ctrl:e.ctrlKey, alt:e.altKey, shift:e.shiftKey, meta:e.metaKey, display};
+        if(forWhich === 'rec'){ hotkeyRec = binding; keyRecInput.value = display; }
+        if(forWhich === 'play'){ hotkeyPlay = binding; keyPlayInput.value = display; }
+        document.removeEventListener('keydown', handler, true);
+        document.title = prevTitle;
+      }
+      document.addEventListener('keydown', handler, true);
+    }
+    setKeyRecBtn.addEventListener('click', ()=> captureNextKey('rec'));
+    setKeyPlayBtn.addEventListener('click', ()=> captureNextKey('play'));
+
+    // مطابقة مفتاح مضغوط مع الربط
+    function matchesHotkey(e, bind){
+      return e.code === bind.code &&
+             !!e.ctrlKey  === !!bind.ctrl &&
+             !!e.altKey   === !!bind.alt &&
+             !!e.shiftKey === !!bind.shift &&
+             !!e.metaKey  === !!bind.meta;
+    }
+
+    // تفعيل الاختصارات
+    document.addEventListener('keydown', (e)=>{
+      if(!hotkeysEnabledChk.checked) return;
+
+      // تجاهل إذا كان يكتب في input/textarea بدون مفاتيح تحكم (لتفادي تعارض الكتابة)
+      const active = document.activeElement;
+      const isTyping = active && (active.tagName==='INPUT' || active.tagName==='TEXTAREA' || active.isContentEditable);
+      const hasModifier = e.ctrlKey || e.altKey || e.metaKey;
+      if(isTyping && !hasModifier) return;
+
+      // لا تلتقط مفاتيح اللوحة نفسها
+      const path = e.composedPath ? e.composedPath() : [];
+      if(path.some(n => n instanceof Element && n.hasAttribute && n.hasAttribute(NO_REPLAY_ATTR))) return;
+
+      if(matchesHotkey(e, hotkeyRec)){
+        e.preventDefault();
+        if(!recording){ // بدء
+          if(playing) stopPlayback();
+          log=[]; recording=true; t0=now(); bindRecorders(); setUI();
+        }else{ // إيقاف
+          recording=false; unbindRecorders(); setUI();
+        }
+      } else if(matchesHotkey(e, hotkeyPlay)){
+        e.preventDefault();
+        if(!playing){
+          // إن وُجد تكرار لا نهائي نشغّل حلقيًا، وإلا تشغيل مرة
+          if((repeatCountInp.value||'').toLowerCase()==='inf'){ playWithRepeat(Infinity); }
+          else { playWithRepeat(1); }
+        } else {
+          stopPlayback();
+        }
+      }
+    }, true);
+
+    // واجهة
+    keyRecInput.value  = hotkeyRec.display || hotkeyRec.code;
+    keyPlayInput.value = hotkeyPlay.display || hotkeyPlay.code;
+    setUI();
+  </script>
+</body>
+</html>
